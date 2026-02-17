@@ -1,94 +1,164 @@
 import express from "express";
-import { createServer as createViteServer } from "vite";
+import { tryCatch } from "@lib/utils/tryCatch";
 import fs from "fs";
 import path from "path";
+import { RenderFn } from "@types";
 
 const isProd = process.env.NODE_ENV === "production";
 
 async function startServer() {
   const app = express();
-
   let vite: any;
 
   if (!isProd) {
-    const { createServer } = await import("vite");
-    vite = await createServer({
-      root: path.resolve("src/frontend"),
-      server: { middlewareMode: true },
-      appType: "custom",
-    });
+    const { result: viteServer, error: viteError } = await tryCatch(
+      import("vite").then(({ createServer }) =>
+        createServer({
+          root: path.resolve("src/frontend"),
+          server: { middlewareMode: true },
+          appType: "custom",
+          configFile: path.resolve("vite.config.ts"),
+        }),
+      ),
+    );
+    if (viteError) {
+      console.error("Failed to start Vite:", viteError);
+      process.exit(1);
+    }
+    vite = viteServer;
     app.use(vite.middlewares);
   } else {
-    // Prod mode - serve static built files
-    app.use(express.static(path.resolve("dist/public")));
+    app.use(express.static(path.resolve("dist/public"), { index: false }));
   }
 
   // 1️⃣ API routes
   app.use("/api", async (req, res, next) => {
-    try {
-      let apiModule;
-      if (!isProd) {
-        apiModule = await vite.ssrLoadModule("/src/backend/index.ts");
-      } else {
-        apiModule = await import("./src/backend/index.js");
+    let apiModule: any;
+
+    if (!isProd) {
+      const { result, error } = await tryCatch(
+        vite.ssrLoadModule("./src/backend/index.ts"),
+      );
+      if (error) {
+        if (!isProd) vite.ssrFixStacktrace(error);
+        console.error("API ERROR:", error);
+        res.status(500).json({ error: error.message });
+        return;
       }
-      if (apiModule.default) {
-        apiModule.default(req, res, next);
-      } else {
-        next();
+      apiModule = result;
+    } else {
+      const { result, error } = await tryCatch(
+        import("./src/backend/index.js"),
+      );
+      if (error) {
+        console.error("API ERROR:", error);
+        res.status(500).json({ error: error.message });
+        return;
       }
-    } catch (e: any) {
-      if (!isProd) vite.ssrFixStacktrace(e);
-      console.error("API ERROR:", e);
-      res.status(500).json({ error: e.message });
+      apiModule = result;
     }
+
+    apiModule?.default ? apiModule.default(req, res, next) : next();
   });
 
   if (!isProd) {
-    // 3️⃣ Static files (dev only, prod already served above)
     app.use(express.static(path.resolve("public"), { index: false }));
   }
 
-  // 4️⃣ SSR handler LAST
+  // 2️⃣ SSR handler LAST
   app.use(async (req, res, next) => {
     if (res.headersSent) return;
     console.log("SSR RUNNING", req.url);
-    try {
-      const url = req.originalUrl;
-      let template: string;
-      let render: (url: string) => { html: string; status: number };
 
-      if (!isProd) {
-        template = fs.readFileSync(
-          path.resolve("src/frontend/index.html"),
-          "utf-8",
-        );
-        template = await vite.transformIndexHtml(url, template);
-        const mod = await vite.ssrLoadModule("/entry-server.tsx");
-        render = mod.render;
-      } else {
-        template = fs.readFileSync(
-          path.resolve("dist/public/index.html"),
-          "utf-8",
-        );
-        const __dirname = path.dirname(new URL(import.meta.url).pathname);
-        const mod = await import(path.join(__dirname, "entry-server.js"));
-        render = mod.render;
+    const url = req.originalUrl;
+    let template: string;
+    let render: RenderFn;
+
+    if (!isProd) {
+      const { result: templateRaw, error: readError } = await tryCatch(
+        Promise.resolve(
+          fs.readFileSync(path.resolve("src/frontend/index.html"), "utf-8"),
+        ),
+      );
+      if (readError) {
+        console.error("SSR ERROR:", readError);
+        res.status(500).end(readError.stack);
+        return;
       }
 
-      const { html: appHtml, status } = render(url);
-      const html = template.replace("<!--app-html-->", appHtml);
-      res.status(status).set({ "Content-Type": "text/html" }).end(html); // 👈 use status
-    } catch (e: any) {
-      if (!isProd) vite.ssrFixStacktrace(e);
-      console.error("SSR ERROR:", e);
-      res.status(500).end(e.stack);
+      const { result: transformedTemplate, error: transformError } =
+        await tryCatch<string>(vite.transformIndexHtml(url, templateRaw));
+      if (transformError) {
+        vite.ssrFixStacktrace(transformError);
+        console.error("SSR ERROR:", transformError);
+        res.status(500).end(transformError.stack);
+        return;
+      }
+      template = transformedTemplate;
+
+      const { result: mod, error: modError } = await tryCatch<{
+        render: RenderFn;
+      }>(vite.ssrLoadModule("/entry-server.tsx"));
+      if (modError) {
+        vite.ssrFixStacktrace(modError);
+        console.error("SSR ERROR:", modError);
+        res.status(500).end(modError.stack);
+        return;
+      }
+      render = mod.render;
+    } else {
+      const { result: templateRaw, error: readError } = await tryCatch(
+        Promise.resolve(
+          fs.readFileSync(path.resolve("dist/public/index.html"), "utf-8"),
+        ),
+      );
+      if (readError) {
+        console.error("SSR ERROR:", readError);
+        res.status(500).end(readError.stack);
+        return;
+      }
+      template = templateRaw;
+
+      const __dirname = path.dirname(new URL(import.meta.url).pathname);
+      const { result: mod, error: modError } = await tryCatch(
+        import(path.join(__dirname, "entry-server.js")),
+      );
+      if (modError) {
+        console.error("SSR ERROR:", modError);
+        res.status(500).end(modError.stack);
+        return;
+      }
+      render = mod.render;
     }
+
+    const { result: rendered, error: renderError } = await tryCatch(
+      Promise.resolve(render(url)),
+    );
+    if (renderError) {
+      if (!isProd) vite.ssrFixStacktrace(renderError);
+      console.error("SSR ERROR:", renderError);
+      res.status(500).end(renderError.stack);
+      return;
+    }
+
+    const { html: appHtml, status } = rendered;
+    const html = template.replace("<!--app-html-->", appHtml);
+    res.status(status).set({ "Content-Type": "text/html" }).end(html);
   });
 
-  app.listen(3000, () => {
-    console.log("🚀 http://localhost:3000");
-  });
+  const { error: listenError } = await tryCatch(
+    new Promise<void>((resolve) =>
+      app.listen(3000, () => {
+        console.log("🚀 http://localhost:3000");
+        resolve();
+      }),
+    ),
+  );
+
+  if (listenError) {
+    console.error("Failed to start server:", listenError);
+    process.exit(1);
+  }
 }
 
 startServer();

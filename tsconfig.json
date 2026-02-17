@@ -8,6 +8,10 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "types": ["node"],
+    "paths": {
+      "@lib/*": ["./src/lib/*"],
+      "@types": ["./src/types"],
+    },
   },
   "include": ["src", "server.ts"],
 }
