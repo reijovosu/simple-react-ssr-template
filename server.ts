@@ -141,11 +141,15 @@ async function startServer() {
       return;
     }
 
-    const { html: appHtml, status, head } = rendered;
+    const { html: appHtml, status, head, initialData } = rendered;
 
     const html = template
       .replace("<!--app-head-->", head ?? "")
-      .replace("<!--app-html-->", appHtml);
+      .replace("<!--app-html-->", appHtml)
+      .replace(
+        "<!--app-data-->",
+        `<script>window.__INITIAL_DATA__ = ${JSON.stringify(initialData)}</script>`,
+      );
 
     res.status(status).set({ "Content-Type": "text/html" }).end(html);
   });
