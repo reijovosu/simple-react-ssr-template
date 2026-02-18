@@ -10,6 +10,7 @@ export const registerFetcher = (key: string, fetcher: Fetcher) => {
 };
 
 export const fetchAll = async (): Promise<Record<string, any>> => {
+  console.log("SSR registry:", registry);
   const entries = await Promise.all(
     [...registry.entries()].map(async ([key, fetcher]) => {
       const { result, error } = await tryCatch(fetcher());

@@ -1,68 +1,31 @@
-import React, { createContext, useState, useEffect, ReactNode } from "react";
-import { SSRContext } from "@frontend/contexts/SSRContext";
-import { tryCatch } from "@lib/utils/tryCatch";
-import { RandomNumber } from "@types";
+import React, { createContext, ReactNode, useState } from "react";
+import { registerSSRFetcher, useSSRData } from "@frontend/contexts/SSRContext";
 
-const { Provider: SSRProvider, useSSRContext: useRandomSSR } =
-  SSRContext<RandomNumber>({
-    key: "randomNum",
-    url: "http://localhost:3000/api/data",
+const contextKey = "randomNum";
+
+// Register fetcher synchronously
+if (typeof window === "undefined") {
+  registerSSRFetcher(contextKey, async () => {
+    // Do direct business/data-fetch (not HTTP fetch to self)
+    // Replace with your real data logic!
+    return { number: Math.floor(Math.random() * 1000) };
   });
+}
 
-type RandomContextType = {
-  rndNum: number;
-  setReload: (value: boolean) => void;
-  reload: boolean;
-};
+type RandomContextType = { rndNum: number };
+export const RandomContext = createContext<RandomContextType>({ rndNum: 0 });
 
-const RandomContext = createContext<RandomContextType>({
-  rndNum: 0,
-  setReload: () => {},
-  reload: false,
-});
-
-const RandomContextProvider = ({ children }: { children: ReactNode }) => {
-  const { data } = useRandomSSR();
-
-  const [rndNum, setRndNum] = useState<number>(data?.number ?? 0);
-  const [reload, setReload] = useState<boolean>(!data);
-
-  const fetchNum = async () => {
-    const { error, result } = await tryCatch<RandomNumber>(
-      fetch("http://localhost:3000/api/data").then((res) => res.json()),
-    );
-    if (error) {
-      console.error("Error fetching random number:", error);
-      return;
-    }
-    setReload(false);
-    setRndNum(result.number);
-  };
-
-  useEffect(() => {
-    reload && fetchNum();
-  }, [reload]);
-
-  // sync when SSR data arrives
-  useEffect(() => {
-    if (data?.number) {
-      setRndNum(data.number);
-      setReload(false);
-    }
-  }, [data]);
+export const RandomContextProvider = ({
+  children,
+}: {
+  children: ReactNode;
+}) => {
+  const data = useSSRData(contextKey);
+  const [rndNum] = useState<number>(data?.number ?? 0);
 
   return (
-    <RandomContext.Provider value={{ rndNum, setReload, reload }}>
+    <RandomContext.Provider value={{ rndNum }}>
       {children}
     </RandomContext.Provider>
   );
 };
-
-// Wrap both providers together so consumers only need one
-const RandomProvider = ({ children }: { children: ReactNode }) => (
-  <SSRProvider>
-    <RandomContextProvider>{children}</RandomContextProvider>
-  </SSRProvider>
-);
-
-export { RandomContext, RandomProvider };
