@@ -141,8 +141,12 @@ async function startServer() {
       return;
     }
 
-    const { html: appHtml, status } = rendered;
-    const html = template.replace("<!--app-html-->", appHtml);
+    const { html: appHtml, status, head } = rendered;
+
+    const html = template
+      .replace("<!--app-head-->", head ?? "")
+      .replace("<!--app-html-->", appHtml);
+
     res.status(status).set({ "Content-Type": "text/html" }).end(html);
   });
 

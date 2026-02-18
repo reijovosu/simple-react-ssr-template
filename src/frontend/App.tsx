@@ -1,17 +1,39 @@
 import React from "react";
-import { Change } from "./components/Change";
-import { Header } from "./components/Header";
 import { Routes, Route } from "react-router";
+import { DefaultPage } from "./layout/DefaultPage";
+import { ErrorPage } from "./layout/ErrorPage";
+import { routes, RouteConfig } from "./routes";
 
-const NotFound = ({
-  onStatusChange,
-}: {
-  onStatusChange?: (code: number) => void;
-}) => {
-  // Runs on server during renderToString
-  onStatusChange?.(404);
-  return <h1>404 - Not Found</h1>;
-};
+const renderRoutes = (routes: RouteConfig[], isChild = false) =>
+  routes.map(({ path, element, breadcrumb, children, index }) => {
+    const wrappedElement = isChild ? (
+      element
+    ) : (
+      <DefaultPage>{element}</DefaultPage>
+    );
+
+    if (index) {
+      return (
+        <Route
+          key="index"
+          index
+          handle={{ breadcrumb }}
+          element={wrappedElement}
+        />
+      );
+    }
+
+    return (
+      <Route
+        key={path}
+        path={path}
+        handle={{ breadcrumb }}
+        element={wrappedElement}
+      >
+        {children && renderRoutes(children, true)}
+      </Route>
+    );
+  });
 
 export default function App({
   onStatusChange,
@@ -19,24 +41,9 @@ export default function App({
   onStatusChange?: (code: number) => void;
 }) {
   return (
-    <>
-      <Header />
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <div>
-              <h1>Hello from React SSR 🚀</h1>
-              <p>Rendered on the server</p>
-            </div>
-          }
-        />
-        <Route path="/change" element={<Change />} />
-        <Route
-          path="*"
-          element={<NotFound onStatusChange={onStatusChange} />}
-        />
-      </Routes>
-    </>
+    <Routes>
+      {renderRoutes(routes)}
+      <Route path="*" element={<ErrorPage onStatusChange={onStatusChange} />} />
+    </Routes>
   );
 }

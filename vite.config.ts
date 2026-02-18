@@ -11,6 +11,8 @@ export default defineConfig(({ isSsrBuild }) => ({
     alias: {
       "@lib": path.resolve(__dirname, "src/lib"),
       "@types": path.resolve(__dirname, "src/types"),
+      "@backend": path.resolve(__dirname, "src/backend"),
+      "@frontend": path.resolve(__dirname, "src/frontend"),
     },
   },
   build: isSsrBuild

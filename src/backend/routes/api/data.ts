@@ -1,11 +1,10 @@
 import express from "express";
-// import { dataController } from "../../controllers/controllers";
+import { dataController } from "@backend/controllers";
 
 export const router = express.Router({
   strict: true,
 });
 
 router.get("/", (req, res) => {
-  res.send("Hello World!");
-  // dataController.read(req, res);
+  dataController.read(req, res);
 });

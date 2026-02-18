@@ -1,1 +1,5 @@
-export type RenderFn = (url: string) => { html: string; status: number };
+export type RenderFn = (url: string) => {
+  html: string;
+  status: number;
+  head: string;
+};
