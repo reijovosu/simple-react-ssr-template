@@ -13,6 +13,7 @@
       "@types": ["./src/types"],
       "@backend/*": ["./src/backend/*"],
       "@frontend/*": ["./src/frontend/*"],
+      "@services/*": ["./src/services/*"],
     },
   },
   "include": ["src", "server.ts"],

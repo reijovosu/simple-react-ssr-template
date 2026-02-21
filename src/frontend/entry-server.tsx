@@ -1,37 +1,39 @@
-import React, { createContext, useContext } from "react";
+import React from "react";
+import {
+  createStaticHandler,
+  createStaticRouter,
+  StaticRouterProvider,
+} from "react-router";
 import { renderToString } from "react-dom/server";
-import { StaticRouter } from "react-router";
-import App from "./App";
-import "./index.css";
-import { TitleContext } from "@frontend/hooks/title";
+import { routes } from "./routes";
 
-export const StatusContext = createContext<{ status: number }>({ status: 200 });
+export const render = async (url: string, origin: string) => {
+  const { query, dataRoutes } = createStaticHandler(routes);
 
-export type RenderFn = (url: string) => { html: string; status: number };
+  const request = new Request(new URL(url, origin));
+  const context = await query(request);
 
-export const render = (url: string) => {
-  const statusRef = { status: 200 };
-  const titleRef = { title: "Simple React SSR Template" };
+  // Redirects / thrown Responses
+  if (context instanceof Response) {
+    return {
+      html: "",
+      status: context.status,
+      head: "",
+      hydrationData: null,
+      headers: Object.fromEntries(context.headers.entries()),
+    };
+  }
+
+  const router = createStaticRouter(dataRoutes, context);
 
   const html = renderToString(
-    <TitleContext.Provider
-      value={{
-        setTitle: (t: string) => {
-          titleRef.title = t;
-        },
-      }}
-    >
-      <StatusContext.Provider value={statusRef}>
-        <StaticRouter location={url}>
-          <App onStatusChange={(code) => (statusRef.status = code)} />
-        </StaticRouter>
-      </StatusContext.Provider>
-    </TitleContext.Provider>,
+    <StaticRouterProvider router={router} context={context} />,
   );
 
   return {
     html,
-    status: statusRef.status,
-    head: `<title>${titleRef.title}</title>`,
+    status: context.statusCode ?? 200,
+    head: "",
+    hydrationData: context,
   };
 };

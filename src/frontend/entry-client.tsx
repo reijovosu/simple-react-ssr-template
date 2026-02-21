@@ -1,21 +1,20 @@
 import React from "react";
 import { hydrateRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
-import App from "./App";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { routes } from "./routes";
 import "./index.css";
-import { TitleContext } from "@frontend/hooks/title";
+
+declare global {
+  interface Window {
+    __STATIC_ROUTER_DATA__?: any;
+  }
+}
+
+const router = createBrowserRouter(routes, {
+  hydrationData: window.__STATIC_ROUTER_DATA__,
+});
 
 hydrateRoot(
   document.getElementById("root")!,
-  <TitleContext.Provider
-    value={{
-      setTitle: (t: string) => {
-        document.title = t;
-      },
-    }}
-  >
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </TitleContext.Provider>,
+  <RouterProvider router={router} />,
 );

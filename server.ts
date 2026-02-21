@@ -131,9 +131,14 @@ async function startServer() {
       render = mod.render;
     }
 
+    app.set("trust proxy", true);
+
+    const origin = `${req.protocol}://${req.get("host")}`;
+
     const { result: rendered, error: renderError } = await tryCatch(
-      Promise.resolve(render(url)),
+      Promise.resolve(render(url, origin)),
     );
+
     if (renderError) {
       if (!isProd) vite.ssrFixStacktrace(renderError);
       console.error("SSR ERROR:", renderError);
@@ -145,7 +150,13 @@ async function startServer() {
 
     const html = template
       .replace("<!--app-head-->", head ?? "")
-      .replace("<!--app-html-->", appHtml);
+      .replace("<!--app-html-->", appHtml)
+      .replace(
+        "</body>",
+        `<script>window.__STATIC_ROUTER_DATA__ = ${JSON.stringify(
+          rendered.hydrationData,
+        )}</script></body>`,
+      );
 
     res.status(status).set({ "Content-Type": "text/html" }).end(html);
   });

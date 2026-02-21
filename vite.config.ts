@@ -13,6 +13,7 @@ export default defineConfig(({ isSsrBuild }) => ({
       "@types": path.resolve(__dirname, "src/types"),
       "@backend": path.resolve(__dirname, "src/backend"),
       "@frontend": path.resolve(__dirname, "src/frontend"),
+      "@services": path.resolve(__dirname, "src/services"),
     },
   },
   build: isSsrBuild
